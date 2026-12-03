@@ -17,7 +17,7 @@
     "test": "scripts/test",
     "db:generate": "tsx scripts/generate.ts",
     "db:migrate": "tsx scripts/migrate.ts",
-    "seed": "NODE_OPTIONS=--conditions=react-server tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",

@@ -43,14 +43,14 @@ Dev uses Stripe test mode; prod uses live mode. Each environment holds its own k
    ```sh
    floo env set STRIPE_SECRET_KEY --stdin
    ```
-2. Add a webhook endpoint at your dev URL plus `/webhooks/stripe`, listening for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. Set its signing secret, then redeploy:
+2. In **Developers → Webhooks → Add destination**, choose events from **Your account** (not connected accounts), the **Snapshot** payload style, and the API version this template's `stripe` package pins (`2026-11-18.endive` for `stripe` 23.2). Select `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`; send them to a webhook endpoint at your dev URL plus `/webhooks/stripe` (`floo status` prints the URL). Set its signing secret, then redeploy:
    ```sh
    floo env set STRIPE_WEBHOOK_SECRET --stdin
    floo deploy --rebuild
    ```
-3. Load sample products into the empty store:
+3. Load sample products into the empty store through its API, with a key minted as in [Run the store with an agent](#run-the-store-with-an-agent):
    ```sh
-   floo run --service web -- npm run seed
+   STORE_URL=https://<your-dev-url> STORE_API_KEY=<key> npm run seed
    ```
 4. Buy something with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
 

@@ -19,7 +19,7 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
 
 ## Order rules (keep these true)
 - `lib/orders.ts` owns every write. Pages, server actions (`app/actions.ts`), the
-  webhook (`lib/webhook.ts`), the API and `scripts/seed.ts` call it.
+  webhook (`lib/webhook.ts`) and the API call it; `scripts/seed.ts` goes through the API.
 - An order is created `pending` at checkout with the prices the shopper saw
   (`order_items.unit_cents`), and Stripe charges exactly those (`checkoutLineItems`).
   Never send Stripe a price from anywhere else.

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-// No "server-only" import here: scripts/seed.ts imports this file directly.
+// No "server-only" import here: drizzle-kit loads this file outside Next.
 
 /** What the store sells. Prices are in the currency's smallest unit (cents for usd). */
 export const products = pgTable("products", {

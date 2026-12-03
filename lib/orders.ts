@@ -6,9 +6,9 @@ import { type OrderStatus, ORDER_STATUSES, cartItems, carts, orderItems, orders,
 import { IMAGE_TYPES, type ImageType } from "@/lib/images";
 import { CURRENCY, MAX_PER_PRODUCT } from "@/lib/store";
 
-// The store's rules live here, shared by pages, server actions, the webhook, the
-// /api routes and the seed script. One schema per input validates the API and
-// generates its OpenAPI document, so they cannot drift.
+// The store's rules live here, shared by pages, server actions, the webhook and the
+// /api routes. One schema per input validates the API and generates its OpenAPI
+// document, so they cannot drift.
 
 /** A problem the caller can fix. Pages show its message; the API returns it as `error`. */
 export class UserError extends Error {}

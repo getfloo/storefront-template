@@ -10,7 +10,7 @@ export default async function Shop() {
   if (products.length === 0) {
     return (
       <p className="rounded-md border border-dashed p-8 text-center text-muted">
-        No products yet. Load samples with <code>floo run --service web -- npm run seed</code>, or add them through the API.
+        No products yet. Add them through the API, or load samples as in the README&apos;s &ldquo;Connect Stripe&rdquo; steps.
       </p>
     );
   }
