@@ -2,6 +2,8 @@
 
 A small online store: a product catalog, a cart, Stripe Checkout, customer accounts with order history, and an API your agents use to run fulfillment.
 
+![The shop page of the storefront template](docs/screenshot.png)
+
 ## What you get
 
 - **Catalog and cart.** Products with prices and stock in managed Postgres. The cart lives on the server, keyed by a cookie, and never holds more than is in stock.
