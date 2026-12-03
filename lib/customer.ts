@@ -1,6 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
-import { requiredEnv } from "@/lib/stripe";
+import { requiredEnv } from "@/lib/env";
 
 /** A shopper signed in through User accounts ([managed.default.users] in floo.app.toml). */
 export type Customer = { id: string; email: string; name: string };

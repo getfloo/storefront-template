@@ -28,9 +28,9 @@ export default async function Cart() {
           ))}
         </tbody>
       </table>
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
         <p className="text-sm text-muted">Shipping address and payment on the next page, by Stripe.</p>
-        <div className="flex flex-col items-end gap-3">
+        <div className="flex flex-col items-end gap-3 whitespace-nowrap">
           <p className="text-lg font-medium">Total {formatMoney(total)}</p>
           <CheckoutForm />
         </div>

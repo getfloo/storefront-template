@@ -2,6 +2,9 @@
 
 export const STORE_NAME = "Corner Goods";
 
+/** What search results and link previews say about the store. */
+export const STORE_DESCRIPTION = "Small goods, shipped to the US and Canada.";
+
 /** Every price and order is in this currency; Stripe charges in it. */
 export const CURRENCY = "usd";
 

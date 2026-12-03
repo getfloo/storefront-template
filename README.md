@@ -8,7 +8,9 @@ A small online store: a product catalog, a cart, Stripe Checkout, customer accou
 - **Stripe Checkout.** Stripe hosts the payment page, so card numbers never reach your app or floo. Prices come from your database, so you create nothing in Stripe but an account. Stripe collects the shipping address and emails the receipt.
 - **Orders that add up.** An order is paid only when Stripe's signed webhook says the money arrived. Stock goes down and the cart empties in the same transaction, and a retried webhook changes nothing. Delayed payment methods, such as bank debits, are recorded when they clear.
 - **Customer accounts.** Shoppers sign up with email and password, confirm a code floo emails, and see their orders at `/orders`. floo runs the sign-in and keeps users in your database. Guests can check out too.
-- **Agent API.** List paid orders, mark them fulfilled, add products and change prices and stock, with an app API key and a generated OpenAPI document.
+- **Product photos.** Your agent uploads a product's photo through the API; floo stores it in a private bucket per environment and the store serves it with a year-long cache. No image files in Git, no redeploy.
+- **Found by search.** Each product page has its own title, description and link-preview tags, and `/sitemap.xml` lists every product as it is added.
+- **Agent API.** List paid orders, mark them fulfilled, add products, upload their photos, and change prices and stock, with an app API key and a generated OpenAPI document.
 
 ## Deploy with your agent
 
@@ -71,6 +73,7 @@ floo apps keys create fulfillment-key --consumer fulfillment-agent --scope api
 | `GET` | `/api/products` | Every product, including ones taken out of the shop |
 | `POST` | `/api/products` | Add a product |
 | `PATCH` | `/api/products/{id}` | Change price, stock, details, or `active` |
+| `PUT` | `/api/products/{id}/image` | Upload the product's photo: `{"contentType": "image/jpeg", "data": "<base64>"}`, JPEG, PNG, WebP or AVIF up to 5 MB |
 | `GET` | `/api/openapi.json` | The OpenAPI document |
 
 ## Customize
@@ -80,7 +83,7 @@ Ask your agent for changes like these:
 - "Take a tracking number when an order is fulfilled and show it on the customer's orders page."
 - "Add product categories and a filter on the shop page."
 - "Add a low-stock cron job that lists products with fewer than five left."
-- "Upload product images to floo Storage instead of committing them to public/."
+- "Add a second photo to each product and show them as a gallery on the product page."
 
 `AGENTS.md` tells the agent how the store is put together and which rules to keep.
 
@@ -101,6 +104,8 @@ npm install
 npm test        # route types, typecheck, lint and tests; no database or Stripe account needed
 floo dev        # migrations and the app against your dev database
 ```
+
+`floo dev` withholds the storage bucket's secret key, so uploaded photos load only on the deployed store; the sample photos in `public/products/` load everywhere.
 
 ---
 

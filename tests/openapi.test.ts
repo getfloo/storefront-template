@@ -86,7 +86,7 @@ describe("GET /api/openapi.json", () => {
     const post = (await servedDocument()).paths["/api/products"].post;
     expect(post.requestBody?.content["application/json"].schema).toMatchObject({
       type: "object",
-      required: ["slug", "name", "description", "priceCents", "stock", "image"],
+      required: ["slug", "name", "description", "priceCents", "stock"],
       properties: { priceCents: { type: "integer", minimum: 50 } },
     });
   });

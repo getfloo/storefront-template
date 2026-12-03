@@ -12,8 +12,9 @@ export const products = pgTable("products", {
   priceCents: integer("price_cents").notNull(),
   // Stock goes down only when Stripe confirms payment (lib/orders.ts markPaid).
   stock: integer("stock").notNull(),
-  // A path under public/, such as /products/tote.svg.
-  image: text("image").notNull(),
+  // A file under public/, such as /products/tote.svg, or a photo in the images bucket
+  // at /images/<key> (lib/images.ts). Null until the product has a picture.
+  image: text("image"),
   // Inactive products leave the shop but stay on past orders.
   active: boolean("active").default(true).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

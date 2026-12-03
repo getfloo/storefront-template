@@ -6,7 +6,8 @@ import { ensureCartId, currentCartId } from "@/lib/cart";
 import { currentCustomer } from "@/lib/customer";
 import { UserError, attachCheckoutSession, checkoutLineItems, createPendingOrder, setCartQuantity } from "@/lib/orders";
 import { SHIP_TO_COUNTRIES } from "@/lib/store";
-import { getStripe, requiredEnv } from "@/lib/stripe";
+import { requiredEnv } from "@/lib/env";
+import { getStripe } from "@/lib/stripe";
 
 export type FormState = { error?: string };
 
@@ -23,6 +24,8 @@ export async function addToCart(_state: FormState, formData: FormData): Promise<
     if (error instanceof UserError) return { error: error.message };
     throw error;
   }
+  // The header's cart count is in the layout, so every page's copy is now stale.
+  revalidatePath("/", "layout");
   redirect("/cart");
 }
 
@@ -35,7 +38,7 @@ export async function updateCartLine(_state: FormState, formData: FormData): Pro
     if (error instanceof UserError) return { error: error.message };
     throw error;
   }
-  revalidatePath("/cart");
+  revalidatePath("/", "layout");
   return {};
 }
 

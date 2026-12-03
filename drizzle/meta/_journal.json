@@ -29,6 +29,13 @@
       "when": 1795489158161,
       "tag": "0003_drop_starter_users",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796261347530,
+      "tag": "0004_product_images",
+      "breakpoints": true
     }
   ]
 }

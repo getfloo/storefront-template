@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
-import { getStripe, requiredEnv } from "@/lib/stripe";
+import { requiredEnv } from "@/lib/env";
+import { getStripe } from "@/lib/stripe";
 import { handleStripeEvent } from "@/lib/webhook";
 
 // Public by design: Stripe sends no floo credential, so the signature is the check.

@@ -10,9 +10,12 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
 - `/`, `/products/[slug]`, `/cart`: the shop. Public.
 - `/account`, `/orders`: customer sign-in and order history (User accounts).
 - `/thanks`: where Stripe returns the buyer.
+- `/images/<key>`: product photos from the `[managed.images]` bucket (`lib/images.ts`).
+  Public, cached for a year: a new photo always gets a new key.
+- `/sitemap.xml`, `/robots.txt`: built per request from the products table.
 - `/webhooks/stripe`: Stripe's webhook. Public; the signature is the check.
-- `/api/products`, `/api/products/{id}`, `/api/orders`, `/api/orders/{id}`,
-  `/api/orders/{id}/fulfill`: the agent API, behind `access = "api_key"`.
+- `/api/products`, `/api/products/{id}`, `/api/products/{id}/image`, `/api/orders`,
+  `/api/orders/{id}`, `/api/orders/{id}/fulfill`: the agent API, behind `access = "api_key"`.
 
 ## Order rules (keep these true)
 - `lib/orders.ts` owns every write. Pages, server actions (`app/actions.ts`), the
@@ -46,9 +49,18 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
 - `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are `required` in `floo.app.toml`;
   set them with `floo env set <NAME> --stdin`, `--env prod` for live keys. Never ask
   the user to paste them into the chat.
-- Read them through `requiredEnv` in `lib/stripe.ts`, and create the Stripe client
+- Read them through `requiredEnv` in `lib/env.ts`, and create the Stripe client
   with `getStripe()` inside a handler. `next build` loads route modules without
-  secrets, so a client created at import fails the build.
+  secrets, so a client created at import fails the build. The images bucket's
+  `STORAGE_*_IMAGES` values come from `[managed.images]`; nobody sets them.
+
+## Product photos
+- `product.image` is a file under `public/` (the seed's) or `/images/<key>` in the
+  bucket, or null. Pages render it through `ProductImage` in `app/product-image.tsx`.
+- Upload only through `PUT /api/products/{id}/image`: it stores the new photo under a
+  fresh key, points the product at it, then deletes the old one. Never overwrite a
+  key; the year-long cache would keep serving the old photo.
+- SVG is not an accepted upload type, because an SVG can run script on the store's origin.
 
 ## Where to work
 - Tables: `db/schema.ts`. After editing, `npm run db:generate`, commit the SQL and
