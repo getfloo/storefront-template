@@ -87,3 +87,13 @@ export const orderItems = pgTable("order_items", {
   primaryKey({ columns: [table.orderId, table.productId] }),
   check("order_items_quantity_positive", sql`${table.quantity} > 0`),
 ]);
+
+/**
+ * The Stripe webhook endpoint each deploy keeps pointed at this environment's store
+ * (scripts/stripe-webhook.ts). At most one row; dev and prod have their own databases.
+ */
+export const stripeWebhook = pgTable("stripe_webhook", {
+  endpointId: text("endpoint_id").primaryKey(),
+  // The endpoint's signing secret. Stripe returns it only when it creates the endpoint.
+  secret: text("secret").notNull(),
+});

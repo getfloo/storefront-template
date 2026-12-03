@@ -49,9 +49,13 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
   body (`request.text()`). Never parse the body first.
 
 ## Secrets
-- `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are `required` in `floo.app.toml`;
-  set them with `floo env set <NAME> --stdin`, `--env prod` for live keys. Never ask
-  the user to paste them into the chat.
+- `STRIPE_SECRET_KEY` is `required` in `floo.app.toml`; the user sets it with
+  `floo env set STRIPE_SECRET_KEY --stdin`, `--env prod` for the live key. Never ask
+  the user to paste it into the chat.
+- There is no webhook secret to set. `migrate_command` runs `scripts/stripe-webhook.ts`,
+  which keeps one webhook endpoint per environment pointed at `FLOO_APP_URL` and stores
+  its signing secret in `stripe_webhook`; the route reads it with `webhookSecret()`.
+  Subscribe to a new event by adding it to `WEBHOOK_EVENTS` in `lib/webhook-endpoint.ts`.
 - Read them through `requiredEnv` in `lib/env.ts`, and create the Stripe client
   with `getStripe()` inside a handler. `next build` loads route modules without
   secrets, so a client created at import fails the build. The images bucket's

@@ -3,7 +3,8 @@ import type Stripe from "stripe";
 import { markExpired, markPaid } from "@/lib/orders";
 import { getStripe } from "@/lib/stripe";
 
-// What each Stripe event means for an order. The order id travels as the Checkout
+// What each Stripe event means for an order. The endpoint subscribes to WEBHOOK_EVENTS
+// in lib/webhook-endpoint.ts; add an event there when you handle it here. The order id travels as the Checkout
 // Session's client_reference_id, set in app/actions.ts.
 //
 // checkout.session.completed means the shopper finished Checkout, not that the money
