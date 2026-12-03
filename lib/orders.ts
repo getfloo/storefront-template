@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { type OrderStatus, ORDER_STATUSES, cartItems, carts, orderItems, orders, products } from "@/db/schema";
 import { IMAGE_TYPES, type ImageType } from "@/lib/images";
-import { CURRENCY, MAX_PER_PRODUCT } from "@/lib/store";
+import { CURRENCY, FREE_SHIPPING_FROM_CENTS, MAX_PER_PRODUCT, SHIPPING_RATES, TAX_BEHAVIOR } from "@/lib/store";
 
 // The store's rules live here, shared by pages, server actions, the webhook and the
 // /api routes. One schema per input validates the API and generates its OpenAPI
@@ -175,6 +175,10 @@ export async function markPaid(payment: {
   checkoutSessionId: string;
   email: string | null;
   shipping: unknown;
+  shippingMethod: string | null;
+  shippingCents: number | null;
+  taxCents: number;
+  totalCents: number;
 }): Promise<boolean> {
   return getDb().transaction(async (tx) => {
     const [order] = await tx.update(orders).set({
@@ -182,6 +186,10 @@ export async function markPaid(payment: {
       checkoutSessionId: payment.checkoutSessionId,
       email: sql`coalesce(${payment.email}, ${orders.email})`,
       shipping: payment.shipping,
+      shippingMethod: payment.shippingMethod,
+      shippingCents: payment.shippingCents,
+      taxCents: payment.taxCents,
+      totalCents: payment.totalCents,
       paidAt: new Date(),
     }).where(and(eq(orders.id, payment.orderId), eq(orders.status, "pending"))).returning();
     if (!order) return false;
@@ -247,6 +255,22 @@ export async function fulfillOrder(id: string): Promise<OrderWithItems | undefin
 export function checkoutLineItems(order: OrderWithItems) {
   return order.items.map((item) => ({
     quantity: item.quantity,
-    price_data: { currency: order.currency, unit_amount: item.unitCents, product_data: { name: item.name } },
+    price_data: { currency: order.currency, unit_amount: item.unitCents, product_data: { name: item.name }, tax_behavior: TAX_BEHAVIOR },
+  }));
+}
+
+/** The Stripe Checkout shipping options for an order: SHIPPING_RATES, Standard free from FREE_SHIPPING_FROM_CENTS. */
+export function checkoutShippingOptions(order: OrderWithItems) {
+  return SHIPPING_RATES.map((rate, index) => ({
+    shipping_rate_data: {
+      display_name: rate.name,
+      type: "fixed_amount" as const,
+      fixed_amount: { amount: index === 0 && order.totalCents >= FREE_SHIPPING_FROM_CENTS ? 0 : rate.cents, currency: order.currency },
+      delivery_estimate: {
+        minimum: { unit: "business_day" as const, value: rate.days.min },
+        maximum: { unit: "business_day" as const, value: rate.days.max },
+      },
+      tax_behavior: TAX_BEHAVIOR,
+    },
   }));
 }

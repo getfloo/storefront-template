@@ -33,6 +33,9 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
 - Stock is checked at checkout but not held, and stops at zero when paid
   (`greatest(stock - n, 0)`). A database check keeps it at zero or more.
 - `fulfillOrder` moves only `paid` to `fulfilled`.
+- Stripe adds shipping and tax at Checkout; `markPaid` records the method, shipping,
+  tax and `amount_total` as `totalCents`. Before payment `totalCents` is the items'
+  sum. Line items and shipping rates share `TAX_BEHAVIOR`, so Stripe Tax treats them alike.
 - Prices are integers in the smallest currency unit. One currency: `CURRENCY` in
   `lib/store.ts`.
 
@@ -71,8 +74,8 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
   `app/api/operations.ts`. `scripts/test` fails on an undocumented handler or a
   response that does not match its schema.
 - Styles: tokens in `app/globals.css` (`bg-canvas`, `bg-panel`, `text-ink`,
-  `text-muted`, `border-line`, `bg-accent`). Store name and shipping countries:
-  `lib/store.ts`.
+  `text-muted`, `border-line`, `bg-accent`). Store name, shipping countries,
+  shipping rates, free-shipping line and tax: `lib/store.ts`.
 - Tests: `tests/*.test.ts`, with the database and Stripe mocked. `npm test` runs
   route type generation, typecheck, lint and Vitest.
 

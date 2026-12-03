@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CartLineForm, CheckoutForm } from "@/app/forms";
 import { currentCartId } from "@/lib/cart";
 import { cartLines } from "@/lib/orders";
-import { formatMoney } from "@/lib/store";
+import { COLLECT_TAX, FREE_SHIPPING_FROM_CENTS, SHIPPING_RATES, formatMoney } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -29,9 +29,11 @@ export default async function Cart() {
         </tbody>
       </table>
       <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <p className="text-sm text-muted">Shipping address and payment on the next page, by Stripe.</p>
+        <p className="text-sm text-muted">
+          Shipping from {formatMoney(SHIPPING_RATES[0].cents)}, free over {formatMoney(FREE_SHIPPING_FROM_CENTS)}{COLLECT_TAX && ", plus tax"}. You choose the method and pay on the next page, by Stripe.
+        </p>
         <div className="flex flex-col items-end gap-3 whitespace-nowrap">
-          <p className="text-lg font-medium">Total {formatMoney(total)}</p>
+          <p className="text-lg font-medium">Subtotal {formatMoney(total)}</p>
           <CheckoutForm />
         </div>
       </div>

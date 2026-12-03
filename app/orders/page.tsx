@@ -26,7 +26,11 @@ export default async function Orders() {
               <li key={item.productId}>{item.quantity} × {item.name} · {formatMoney(item.unitCents * item.quantity, order.currency)}</li>
             ))}
           </ul>
-          <p className="mt-3 text-sm font-medium">Total {formatMoney(order.totalCents, order.currency)}</p>
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 text-sm">
+            {order.shippingMethod && <><dt className="text-muted">{order.shippingMethod} shipping</dt><dd>{formatMoney(order.shippingCents ?? 0, order.currency)}</dd></>}
+            {order.taxCents ? <><dt className="text-muted">Tax</dt><dd>{formatMoney(order.taxCents, order.currency)}</dd></> : null}
+            <dt className="font-medium">Total</dt><dd className="font-medium">{formatMoney(order.totalCents, order.currency)}</dd>
+          </dl>
         </section>
       ))}
     </div>

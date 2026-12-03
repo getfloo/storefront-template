@@ -6,6 +6,7 @@ vi.mock("@/lib/orders", () => ({ markPaid: vi.fn(), markExpired: vi.fn() }));
 
 import { POST } from "../app/webhooks/stripe/route";
 import { markExpired, markPaid } from "../lib/orders";
+import { getStripe } from "../lib/stripe";
 
 const SECRET = "whsec_test_secret";
 const signer = new Stripe("sk_test_unused");
@@ -24,12 +25,16 @@ const paid = {
   payment_status: "paid",
   customer_details: { email: "sam@example.com" },
   collected_information: { shipping_details: { name: "Sam", address: { country: "US" } } },
+  amount_total: 6582,
+  total_details: { amount_discount: 0, amount_shipping: 1500, amount_tax: 282 },
+  shipping_cost: { shipping_rate: "shr_express" },
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_unused");
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", SECRET);
+  vi.spyOn(getStripe().shippingRates, "retrieve").mockResolvedValue({ display_name: "Express" } as Stripe.Response<Stripe.ShippingRate>);
 });
 
 describe("POST /webhooks/stripe", () => {
@@ -41,7 +46,18 @@ describe("POST /webhooks/stripe", () => {
       checkoutSessionId: "cs_test_1",
       email: "sam@example.com",
       shipping: { name: "Sam", address: { country: "US" } },
+      shippingMethod: "Express",
+      shippingCents: 1500,
+      taxCents: 282,
+      totalCents: 6582,
     });
+    expect(getStripe().shippingRates.retrieve).toHaveBeenCalledWith("shr_express");
+  });
+
+  it("records a paid checkout without shipping or tax as such", async () => {
+    await deliver(event("checkout.session.completed", { ...paid, shipping_cost: null, amount_total: 4800, total_details: { amount_discount: 0, amount_shipping: null, amount_tax: 0 } }));
+    expect(markPaid).toHaveBeenCalledWith(expect.objectContaining({ shippingMethod: null, shippingCents: null, taxCents: 0, totalCents: 4800 }));
+    expect(getStripe().shippingRates.retrieve).not.toHaveBeenCalled();
   });
 
   it("does not record a completed checkout whose payment has not cleared", async () => {

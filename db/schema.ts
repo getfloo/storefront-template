@@ -56,7 +56,13 @@ export const orders = pgTable("orders", {
   // The User accounts id when the shopper was signed in; null for a guest checkout.
   customerId: text("customer_id"),
   email: text("email"),
+  // The items at checkout until the order is paid, then what Stripe charged:
+  // items, shipping and tax.
   totalCents: integer("total_cents").notNull(),
+  // The shipping choice, its cost and the tax, from Stripe when the order is paid.
+  shippingMethod: text("shipping_method"),
+  shippingCents: integer("shipping_cents"),
+  taxCents: integer("tax_cents"),
   currency: text("currency").notNull(),
   // Stripe's collected shipping name and address, set when the order is paid.
   shipping: jsonb("shipping"),

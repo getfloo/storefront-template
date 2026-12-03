@@ -36,6 +36,13 @@
       "when": 1796261347530,
       "tag": "0004_product_images",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796268005427,
+      "tag": "0005_shipping_and_tax",
+      "breakpoints": true
     }
   ]
 }

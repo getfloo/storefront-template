@@ -8,6 +8,7 @@ A small online store: a product catalog, a cart, Stripe Checkout, customer accou
 
 - **Catalog and cart.** Products with prices and stock in managed Postgres. The cart lives on the server, keyed by a cookie, and never holds more than is in stock.
 - **Stripe Checkout.** Stripe hosts the payment page, so card numbers never reach your app or floo. Prices come from your database, so you create nothing in Stripe but an account. Stripe collects the shipping address and emails the receipt.
+- **Shipping and tax.** Shoppers pick Standard or Express at checkout, and Standard is free over $50; change the rates in `lib/store.ts`. Turn on `COLLECT_TAX` there and Stripe Tax adds sales tax, VAT or GST for the shopper's address. The order records the method, shipping cost, tax and amount charged.
 - **Orders that add up.** An order is paid only when Stripe's signed webhook says the money arrived. Stock goes down and the cart empties in the same transaction, and a retried webhook changes nothing. Delayed payment methods, such as bank debits, are recorded when they clear.
 - **Customer accounts.** Shoppers sign up with email and password, confirm a code floo emails, and see their orders at `/orders`. floo runs the sign-in and keeps users in your database. Guests can check out too.
 - **Product photos.** Your agent uploads a product's photo through the API; floo stores it in a private bucket per environment and the store serves it with a year-long cache. No image files in Git, no redeploy.
@@ -56,6 +57,8 @@ Dev uses Stripe test mode; prod uses live mode. Each environment holds its own k
    ```
 4. Buy something with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
 
+To collect tax, set up Stripe Tax in the Dashboard (your business address and where you are registered), in test mode and again in live mode, then set `COLLECT_TAX = true` in `lib/store.ts` and push. Until Stripe Tax is set up, Checkout refuses to open with it on.
+
 To go live, repeat steps 1 and 2 in Stripe's live mode with `--env prod`, then release: `gh release create v1` for your GitHub repository, or `floo promote` for a floo-hosted project.
 
 ## Run the store with an agent
@@ -69,7 +72,7 @@ floo apps keys create fulfillment-key --consumer fulfillment-agent --scope api
 
 | Method | Path | What |
 |---|---|---|
-| `GET` | `/api/orders?status=paid` | Orders ready to ship, with items and shipping address |
+| `GET` | `/api/orders?status=paid` | Orders ready to ship, with items, shipping address and method |
 | `GET` | `/api/orders/{id}` | One order |
 | `POST` | `/api/orders/{id}/fulfill` | Mark a paid order shipped |
 | `GET` | `/api/products` | Every product, including ones taken out of the shop |
@@ -96,7 +99,7 @@ Ask your agent for changes like these:
 ## Known limits
 
 - Stock is checked at checkout but not held while the shopper pays, so two shoppers can buy the last unit. Both orders are recorded, stock stops at zero, and the agent sees both in `/api/orders?status=paid`.
-- One currency (`CURRENCY` in `lib/store.ts`), no tax or shipping rates, no discount codes.
+- One currency (`CURRENCY` in `lib/store.ts`) and no discount codes. Shipping rates are flat per order, not by weight or destination.
 - floo does not send order emails yet; Stripe's receipt is the buyer's confirmation.
 
 ## Local development
