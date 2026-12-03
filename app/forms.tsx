@@ -66,10 +66,19 @@ const auth = createAuthClient({ plugins: [emailOTPClient()] });
 
 type Step = "sign-in" | "sign-up" | "verify";
 
+/** Confirms the emailed code, then signs in: floo's sign-in service verifies without starting a session. */
+async function verifyThenSignIn(email: string, otp: string, password: string) {
+  const verified = await auth.emailOtp.verifyEmail({ email, otp });
+  return verified.error ? verified : auth.signIn.email({ email, password });
+}
+
 /** Sign in, sign up, and confirm the 6-digit code floo emails a new account. */
 export function AccountForm() {
   const [step, setStep] = useState<Step>("sign-in");
   const [email, setEmail] = useState("");
+  // Kept from the sign-up or sign-in step: confirming the code verifies the address
+  // but does not sign in, so the form signs in with it right after.
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const router = useRouter();
@@ -78,15 +87,17 @@ export function AccountForm() {
     setPending(true);
     setError(undefined);
     const address = String(formData.get("email") ?? email);
+    const secret = String(formData.get("password") ?? password);
     const result =
-      step === "sign-up" ? await auth.signUp.email({ email: address, password: String(formData.get("password")), name: String(formData.get("name")) })
-      : step === "verify" ? await auth.emailOtp.verifyEmail({ email, otp: String(formData.get("otp")) })
-      : await auth.signIn.email({ email: address, password: String(formData.get("password")) });
+      step === "sign-up" ? await auth.signUp.email({ email: address, password: secret, name: String(formData.get("name")) })
+      : step === "verify" ? await verifyThenSignIn(email, String(formData.get("otp")), password)
+      : await auth.signIn.email({ email: address, password: secret });
     setPending(false);
     if (result.error) {
       // An unverified address cannot sign in until it confirms its code.
       if (result.error.code === "EMAIL_NOT_VERIFIED") {
         setEmail(address);
+        setPassword(secret);
         await auth.emailOtp.sendVerificationOtp({ email: address, type: "email-verification" });
         setStep("verify");
         return;
@@ -96,6 +107,7 @@ export function AccountForm() {
     }
     if (step === "sign-up") {
       setEmail(address);
+      setPassword(secret);
       setStep("verify");
       return;
     }
