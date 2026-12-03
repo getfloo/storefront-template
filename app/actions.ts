@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ensureCartId, currentCartId } from "@/lib/cart";
 import { currentCustomer } from "@/lib/customer";
-import { UserError, attachCheckoutSession, checkoutLineItems, createPendingOrder, setCartQuantity } from "@/lib/orders";
-import { SHIP_TO_COUNTRIES } from "@/lib/store";
+import { UserError, attachCheckoutSession, checkoutLineItems, checkoutShippingOptions, createPendingOrder, setCartQuantity } from "@/lib/orders";
+import { COLLECT_TAX, SHIP_TO_COUNTRIES } from "@/lib/store";
 import { requiredEnv } from "@/lib/env";
 import { getStripe } from "@/lib/stripe";
 
@@ -58,6 +58,8 @@ export async function checkout(): Promise<FormState> {
       customer_email: customer?.email,
       line_items: checkoutLineItems(order),
       shipping_address_collection: { allowed_countries: [...SHIP_TO_COUNTRIES] },
+      shipping_options: checkoutShippingOptions(order),
+      automatic_tax: { enabled: COLLECT_TAX },
       success_url: `${appUrl}/thanks`,
       cancel_url: `${appUrl}/cart`,
     });

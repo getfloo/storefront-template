@@ -45,7 +45,8 @@ const product = {
 };
 const order = {
   id: orderId, status: "paid" as const, cartId: "5d1c8f7a-3b2e-4c6d-9a8b-7e6f5d4c3b2a", checkoutSessionId: "cs_test_1",
-  customerId: null, email: "sam@example.com", totalCents: 4800, currency: "usd",
+  customerId: null, email: "sam@example.com", totalCents: 6300, currency: "usd",
+  shippingMethod: "Express", shippingCents: 1500, taxCents: 0,
   shipping: { name: "Sam" }, createdAt: new Date("2026-01-03T00:00:00Z"), paidAt: new Date("2026-01-03T00:01:00Z"), fulfilledAt: null,
   items: [{ orderId, productId, name: "Canvas tote", unitCents: 2400, quantity: 2 }],
 };
