@@ -25,7 +25,8 @@ path = "."
 port = 3000
 # Runs once per deploy before traffic moves; a failure stops the deploy and the
 # previous revision keeps serving. floo dev runs it before starting the app.
-migrate_command = "node_modules/.bin/tsx scripts/migrate.ts"
+# Then points this environment's Stripe webhook at its URL (scripts/stripe-webhook.ts).
+migrate_command = "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/stripe-webhook.ts"
 dev_command = "npm run dev"
 # 0 bills only while serving requests. A webhook to a service scaled to zero waits for
 # a cold start; set min_instances = 1 under [environments.prod.resources] to keep prod
@@ -34,7 +35,7 @@ min_instances = 0
 
 [services.web.env]
 managed = ["postgres", "storage:images"]
-required = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+required = ["STRIPE_SECRET_KEY"]
 
 # Product photos uploaded through PUT /api/products/{id}/image. A private bucket per
 # environment; floo injects STORAGE_BUCKET_IMAGES and STORAGE_S3_*_IMAGES, and the app

@@ -24,8 +24,8 @@ Deploy the template at https://github.com/getfloo/storefront-template on floo fo
 Follow https://getfloo.com/agents.md to create a floo-hosted project, replace its
 starter code with this template's files (keep the project's [app] name in
 floo.app.toml), push, and give me the live URL. The deploy stops on
-STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET: have me set them with
-`floo env set <NAME> --stdin` as the README says, never paste them to you.
+STRIPE_SECRET_KEY: have me set it with `floo env set STRIPE_SECRET_KEY --stdin`
+as the README says, never paste it to you.
 ```
 
 Or click **Use this template** on GitHub, then:
@@ -40,17 +40,14 @@ floo deploy
 
 ## Connect Stripe
 
-Dev uses Stripe test mode; prod uses live mode. Each environment holds its own keys.
+Dev uses Stripe test mode; prod uses live mode. Each environment holds its own key.
 
-1. In the Stripe Dashboard, in test mode, copy the secret key and set it on dev:
+1. In the Stripe Dashboard, in test mode, copy the secret key, set it on dev, and redeploy:
    ```sh
    floo env set STRIPE_SECRET_KEY --stdin
-   ```
-2. In **Developers → Webhooks → Add destination**, choose events from **Your account** (not connected accounts), the **Snapshot** payload style, and the API version this template's `stripe` package pins (`2026-11-18.endive` for `stripe` 23.2). Select `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`; send them to a webhook endpoint at your dev URL plus `/webhooks/stripe` (`floo status` prints the URL). Set its signing secret, then redeploy:
-   ```sh
-   floo env set STRIPE_WEBHOOK_SECRET --stdin
    floo deploy --rebuild
    ```
+2. Nothing to do for webhooks. Each deploy creates or updates one Stripe webhook endpoint for the environment's URL, with the events and API version the store reads, and keeps its signing secret in the database (`scripts/stripe-webhook.ts`). A custom domain is picked up on the next deploy. A restricted key needs write access to Webhook Endpoints. If you added a webhook endpoint by hand before, delete it: it signs with a secret the store no longer uses.
 3. Load sample products into the empty store through its API, with a key minted as in [Run the store with an agent](#run-the-store-with-an-agent):
    ```sh
    STORE_URL=https://<your-dev-url> STORE_API_KEY=<key> npm run seed
@@ -59,7 +56,7 @@ Dev uses Stripe test mode; prod uses live mode. Each environment holds its own k
 
 To collect tax, set up Stripe Tax in the Dashboard (your business address and where you are registered), in test mode and again in live mode, then set `COLLECT_TAX = true` in `lib/store.ts` and push. Until Stripe Tax is set up, Checkout refuses to open with it on.
 
-To go live, repeat steps 1 and 2 in Stripe's live mode with `--env prod`, then release: `gh release create v1` for your GitHub repository, or `floo promote` for a floo-hosted project.
+To go live, repeat step 1 in Stripe's live mode with `--env prod`, then release: `gh release create v1` for your GitHub repository, or `floo promote` for a floo-hosted project.
 
 ## Run the store with an agent
 
@@ -94,7 +91,7 @@ Ask your agent for changes like these:
 
 ## Private dev
 
-`[[routes]]` in `floo.app.toml` applies to every environment, so dev is public like prod, with Stripe in test mode. Stripe sends webhooks without a floo sign-in, so an environment behind floo's team sign-in never receives them. To try changes before they reach the public dev URL, run the store on your machine and forward test webhooks to it with the [Stripe CLI](https://docs.stripe.com/stripe-cli): `stripe listen --forward-to localhost:3000/webhooks/stripe`, which prints the signing secret to use locally.
+`[[routes]]` in `floo.app.toml` applies to every environment, so dev is public like prod, with Stripe in test mode. Stripe sends webhooks without a floo sign-in, so an environment behind floo's team sign-in never receives them. Your machine and preview environments get no Stripe webhooks either: only dev and prod have an endpoint. `tests/webhook.test.ts` signs events with a test secret, so webhook handling is tested without Stripe.
 
 ## Known limits
 

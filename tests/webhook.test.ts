@@ -3,12 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/orders", () => ({ markPaid: vi.fn(), markExpired: vi.fn() }));
+vi.mock("@/db", () => ({ getDb: () => { throw new Error("tests never open a database"); } }));
+vi.mock("@/lib/stripe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/stripe")>()),
+  webhookSecret: vi.fn(async () => SECRET),
+}));
 
 import { POST } from "../app/webhooks/stripe/route";
 import { markExpired, markPaid } from "../lib/orders";
 import { getStripe } from "../lib/stripe";
 
-const SECRET = "whsec_test_secret";
+const SECRET = vi.hoisted(() => "whsec_test_secret");
 const signer = new Stripe("sk_test_unused");
 
 function event(type: string, session: Record<string, unknown>) {
@@ -33,7 +38,6 @@ const paid = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_unused");
-  vi.stubEnv("STRIPE_WEBHOOK_SECRET", SECRET);
   vi.spyOn(getStripe().shippingRates, "retrieve").mockResolvedValue({ display_name: "Express" } as Stripe.Response<Stripe.ShippingRate>);
 });
 
