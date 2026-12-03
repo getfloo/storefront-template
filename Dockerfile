@@ -15,14 +15,17 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-# floo runs migrate_command in this image, so it keeps tsx, the ORM
-# and the driver. This layer comes first: it changes only with package-lock.json, so a code-only
+# floo runs migrate_command in this image, so it keeps tsx, the ORM,
+# the driver and stripe. This layer comes first: it changes only with package-lock.json, so a code-only
 # push reuses it instead of uploading it again, and deploys start faster.
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
-COPY --from=builder --chown=node:node /app/scripts/migrate.ts ./scripts/migrate.ts
+# migrate_command's scripts and what they import outside the Next build.
+COPY --from=builder --chown=node:node /app/scripts/migrate.ts /app/scripts/stripe-webhook.ts ./scripts/
+COPY --from=builder --chown=node:node /app/db/schema.ts ./db/schema.ts
+COPY --from=builder --chown=node:node /app/lib/webhook-endpoint.ts ./lib/webhook-endpoint.ts
 COPY --from=builder --chown=node:node /app/drizzle ./drizzle
 USER node
 EXPOSE 3000
