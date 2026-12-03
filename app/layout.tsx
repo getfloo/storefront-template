@@ -2,16 +2,24 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import { currentCartId } from "@/lib/cart";
+import { requiredEnv } from "@/lib/env";
 import { cartLines } from "@/lib/orders";
-import { STORE_NAME } from "@/lib/store";
+import { STORE_DESCRIPTION, STORE_NAME } from "@/lib/store";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
-export const metadata: Metadata = {
-  title: STORE_NAME,
-  description: "Small goods, shipped to the US and Canada.",
-};
+// A function, not a constant, so FLOO_APP_URL is read per request rather than at build.
+export function generateMetadata(): Metadata {
+  return {
+    // Link previews need absolute URLs. floo sets FLOO_APP_URL to this environment's URL,
+    // and to your custom domain's from the deploy after you add one.
+    metadataBase: new URL(requiredEnv("FLOO_APP_URL")),
+    title: { default: STORE_NAME, template: `%s · ${STORE_NAME}` },
+    description: STORE_DESCRIPTION,
+    openGraph: { siteName: STORE_NAME, type: "website" },
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const cartId = await currentCartId();

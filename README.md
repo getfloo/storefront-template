@@ -2,13 +2,17 @@
 
 A small online store: a product catalog, a cart, Stripe Checkout, customer accounts with order history, and an API your agents use to run fulfillment.
 
+![The shop page of the storefront template](docs/screenshot.png)
+
 ## What you get
 
 - **Catalog and cart.** Products with prices and stock in managed Postgres. The cart lives on the server, keyed by a cookie, and never holds more than is in stock.
 - **Stripe Checkout.** Stripe hosts the payment page, so card numbers never reach your app or floo. Prices come from your database, so you create nothing in Stripe but an account. Stripe collects the shipping address and emails the receipt.
 - **Orders that add up.** An order is paid only when Stripe's signed webhook says the money arrived. Stock goes down and the cart empties in the same transaction, and a retried webhook changes nothing. Delayed payment methods, such as bank debits, are recorded when they clear.
 - **Customer accounts.** Shoppers sign up with email and password, confirm a code floo emails, and see their orders at `/orders`. floo runs the sign-in and keeps users in your database. Guests can check out too.
-- **Agent API.** List paid orders, mark them fulfilled, add products and change prices and stock, with an app API key and a generated OpenAPI document.
+- **Product photos.** Your agent uploads a product's photo through the API; floo stores it in a private bucket per environment and the store serves it with a year-long cache. No image files in Git, no redeploy.
+- **Found by search.** Each product page has its own title, description and link-preview tags, and `/sitemap.xml` lists every product as it is added.
+- **Agent API.** List paid orders, mark them fulfilled, add products, upload their photos, and change prices and stock, with an app API key and a generated OpenAPI document.
 
 ## Deploy with your agent
 
@@ -41,14 +45,14 @@ Dev uses Stripe test mode; prod uses live mode. Each environment holds its own k
    ```sh
    floo env set STRIPE_SECRET_KEY --stdin
    ```
-2. Add a webhook endpoint at your dev URL plus `/webhooks/stripe`, listening for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. Set its signing secret, then redeploy:
+2. In **Developers → Webhooks → Add destination**, choose events from **Your account** (not connected accounts), the **Snapshot** payload style, and the API version this template's `stripe` package pins (`2026-11-18.endive` for `stripe` 23.2). Select `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`; send them to a webhook endpoint at your dev URL plus `/webhooks/stripe` (`floo status` prints the URL). Set its signing secret, then redeploy:
    ```sh
    floo env set STRIPE_WEBHOOK_SECRET --stdin
    floo deploy --rebuild
    ```
-3. Load sample products into the empty store:
+3. Load sample products into the empty store through its API, with a key minted as in [Run the store with an agent](#run-the-store-with-an-agent):
    ```sh
-   floo run --service web -- npm run seed
+   STORE_URL=https://<your-dev-url> STORE_API_KEY=<key> npm run seed
    ```
 4. Buy something with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
 
@@ -71,6 +75,7 @@ floo apps keys create fulfillment-key --consumer fulfillment-agent --scope api
 | `GET` | `/api/products` | Every product, including ones taken out of the shop |
 | `POST` | `/api/products` | Add a product |
 | `PATCH` | `/api/products/{id}` | Change price, stock, details, or `active` |
+| `PUT` | `/api/products/{id}/image` | Upload the product's photo: `{"contentType": "image/jpeg", "data": "<base64>"}`, JPEG, PNG, WebP or AVIF up to 5 MB |
 | `GET` | `/api/openapi.json` | The OpenAPI document |
 
 ## Customize
@@ -80,7 +85,7 @@ Ask your agent for changes like these:
 - "Take a tracking number when an order is fulfilled and show it on the customer's orders page."
 - "Add product categories and a filter on the shop page."
 - "Add a low-stock cron job that lists products with fewer than five left."
-- "Upload product images to floo Storage instead of committing them to public/."
+- "Add a second photo to each product and show them as a gallery on the product page."
 
 `AGENTS.md` tells the agent how the store is put together and which rules to keep.
 
@@ -101,6 +106,8 @@ npm install
 npm test        # route types, typecheck, lint and tests; no database or Stripe account needed
 floo dev        # migrations and the app against your dev database
 ```
+
+`floo dev` withholds the storage bucket's secret key, so uploaded photos load only on the deployed store; the sample photos in `public/products/` load everywhere.
 
 ---
 

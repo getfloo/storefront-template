@@ -2,8 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ getDb: () => { throw new Error("tests never open a database"); } }));
+vi.mock("@/lib/images", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/images")>()),
+  putProductImage: vi.fn(),
+  deleteProductImage: vi.fn(),
+}));
 vi.mock("@/lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
+  getProduct: vi.fn(),
   listProducts: vi.fn(),
   createProduct: vi.fn(),
   updateProduct: vi.fn(),
@@ -16,10 +22,12 @@ import { POST as fulfillRoute } from "../app/api/orders/[id]/fulfill/route";
 import { GET as getOrderRoute } from "../app/api/orders/[id]/route";
 import { operations as orderOperations } from "../app/api/orders/openapi";
 import { GET as listOrdersRoute } from "../app/api/orders/route";
+import { PUT as putImageRoute } from "../app/api/products/[id]/image/route";
 import { PATCH as patchProductRoute } from "../app/api/products/[id]/route";
 import { operations as productOperations } from "../app/api/products/openapi";
 import { GET as listProductsRoute, POST as createProductRoute } from "../app/api/products/route";
-import { Conflict, createProduct, fulfillOrder, getOrder, listOrders, listProducts, updateProduct } from "../lib/orders";
+import { deleteProductImage, putProductImage } from "../lib/images";
+import { Conflict, MAX_IMAGE_BYTES, createProduct, fulfillOrder, getOrder, getProduct, listOrders, listProducts, updateProduct } from "../lib/orders";
 
 const keyHeaders = {
   "X-Floo-Auth-Method": "api_key",
@@ -108,6 +116,43 @@ describe("products", () => {
     const missing = await patchProductRoute(request(`/api/products/${productId}`, { method: "PATCH", body: '{"active": false}' }), context(productId));
     expect(missing.status).toBe(404);
     await expectDocumented("patch", "/api/products/{id}", missing);
+  });
+});
+
+describe("product images", () => {
+  const photo = Buffer.from("a jpeg's bytes");
+  const upload = (body: unknown) => putImageRoute(
+    request(`/api/products/${productId}/image`, { method: "PUT", body: JSON.stringify(body) }), context(productId));
+
+  it("stores the photo, points the product at it, then deletes the photo it replaced", async () => {
+    const stored = `/images/products/${productId}/${orderId}.jpg`;
+    vi.mocked(getProduct).mockResolvedValue({ ...product, image: "/images/products/old.jpg" });
+    vi.mocked(putProductImage).mockResolvedValue(stored);
+    vi.mocked(updateProduct).mockResolvedValue({ ...product, image: stored });
+    const response = await upload({ contentType: "image/jpeg", data: photo.toString("base64") });
+    expect(await expectDocumented("put", "/api/products/{id}/image", response)).toMatchObject({ product: { image: stored } });
+    expect(putProductImage).toHaveBeenCalledWith(productId, "image/jpeg", photo);
+    expect(updateProduct).toHaveBeenCalledWith(productId, { image: stored });
+    expect(deleteProductImage).toHaveBeenCalledWith("/images/products/old.jpg");
+  });
+
+  it.each([
+    ["an SVG, which can carry script", { contentType: "image/svg+xml", data: photo.toString("base64") }],
+    ["data that is not base64", { contentType: "image/png", data: "not base64!" }],
+    ["a photo over the size limit", { contentType: "image/png", data: Buffer.alloc(MAX_IMAGE_BYTES + 1).toString("base64") }],
+  ])("answers %s with 400 and stores nothing", async (_label, body) => {
+    const response = await upload(body);
+    expect(response.status).toBe(400);
+    await expectDocumented("put", "/api/products/{id}/image", response);
+    expect(putProductImage).not.toHaveBeenCalled();
+  });
+
+  it("answers an unknown product with 404 before storing anything", async () => {
+    vi.mocked(getProduct).mockResolvedValue(undefined);
+    const response = await upload({ contentType: "image/png", data: photo.toString("base64") });
+    expect(response.status).toBe(404);
+    await expectDocumented("put", "/api/products/{id}/image", response);
+    expect(putProductImage).not.toHaveBeenCalled();
   });
 });
 

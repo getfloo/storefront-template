@@ -3,11 +3,12 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { type OrderStatus, ORDER_STATUSES, cartItems, carts, orderItems, orders, products } from "@/db/schema";
+import { IMAGE_TYPES, type ImageType } from "@/lib/images";
 import { CURRENCY, MAX_PER_PRODUCT } from "@/lib/store";
 
-// The store's rules live here, shared by pages, server actions, the webhook, the
-// /api routes and the seed script. One schema per input validates the API and
-// generates its OpenAPI document, so they cannot drift.
+// The store's rules live here, shared by pages, server actions, the webhook and the
+// /api routes. One schema per input validates the API and generates its OpenAPI
+// document, so they cannot drift.
 
 /** A problem the caller can fix. Pages show its message; the API returns it as `error`. */
 export class UserError extends Error {}
@@ -40,14 +41,24 @@ export const ProductInput = z.object({
   description: text("Description", 2000),
   priceCents: wholeNumber("Price", 50).meta({ description: `Price in the smallest unit of ${CURRENCY}, for example 2400 for $24.00. Stripe's minimum is 50.` }),
   stock: wholeNumber("Stock", 0).meta({ description: "Units available to sell." }),
-  image: z.string({ error: "Image is required." }).regex(/^\/[\w./-]+$/, { error: "Image must be a path under public/, like /products/tote.svg." })
-    .meta({ description: "A path to a file in the app's public/ folder." }),
+  image: z.string().regex(/^\/[\w./-]+$/, { error: "Image must be a path under public/, like /products/tote.svg." }).optional()
+    .meta({ description: "A file in the app's public/ folder, like /products/tote.svg. Omit it and upload a photo with PUT /api/products/{id}/image instead." }),
 });
 
 export const ProductPatch = ProductInput.omit({ slug: true }).partial().extend({
   active: z.boolean({ error: "active must be true or false." }).optional()
     .meta({ description: "false takes the product out of the shop; past orders keep it." }),
 }).refine((patch) => Object.keys(patch).length > 0, { error: "Send at least one field to change." });
+
+/** Most bytes one product photo may have. The JSON body carries it as base64, a third larger, under the gateway's 10 MB limit. */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export const ImageUpload = z.object({
+  contentType: z.enum(Object.keys(IMAGE_TYPES) as [ImageType, ...ImageType[]], { error: `contentType must be one of ${Object.keys(IMAGE_TYPES).join(", ")}.` }),
+  data: z.base64({ error: "data must be the image file encoded as base64." })
+    .refine((data) => Buffer.byteLength(data, "base64") <= MAX_IMAGE_BYTES, { error: `The image must be at most ${MAX_IMAGE_BYTES / 1024 / 1024} MB.` })
+    .meta({ description: `The image file, base64-encoded. At most ${MAX_IMAGE_BYTES / 1024 / 1024} MB before encoding.` }),
+});
 
 export const ListOrdersQuery = z.object({
   status: z.enum(ORDER_STATUSES, { error: `status must be one of ${ORDER_STATUSES.join(", ")}.` }).optional()
@@ -81,6 +92,11 @@ export async function createProduct(input: z.output<typeof ProductInput>): Promi
 export async function updateProduct(id: string, patch: z.output<typeof ProductPatch>): Promise<Product | undefined> {
   const [product] = await getDb().update(products).set({ ...patch, updatedAt: new Date() })
     .where(eq(products.id, id)).returning();
+  return product;
+}
+
+export async function getProduct(id: string): Promise<Product | undefined> {
+  const [product] = await getDb().select().from(products).where(eq(products.id, id));
   return product;
 }
 

@@ -33,8 +33,14 @@ dev_command = "npm run dev"
 min_instances = 0
 
 [services.web.env]
-managed = ["postgres"]
+managed = ["postgres", "storage:images"]
 required = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+
+# Product photos uploaded through PUT /api/products/{id}/image. A private bucket per
+# environment; floo injects STORAGE_BUCKET_IMAGES and STORAGE_S3_*_IMAGES, and the app
+# serves the photos at /images/. https://getfloo.com/docs/guides/cloud-storage
+[managed.images]
+type = "storage"
 
 # Only the default Postgres resource injects the unsuffixed DATABASE_URL.
 [managed.default]
