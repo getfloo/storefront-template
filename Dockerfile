@@ -23,9 +23,9 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 # migrate_command's scripts and what they import outside the Next build.
-COPY --from=builder --chown=node:node /app/scripts/migrate.ts /app/scripts/stripe-webhook.ts ./scripts/
+COPY --from=builder --chown=node:node /app/scripts/migrate.ts /app/scripts/samples.ts /app/scripts/stripe-webhook.ts ./scripts/
 COPY --from=builder --chown=node:node /app/db/schema.ts ./db/schema.ts
-COPY --from=builder --chown=node:node /app/lib/webhook-endpoint.ts ./lib/webhook-endpoint.ts
+COPY --from=builder --chown=node:node /app/lib/webhook-endpoint.ts /app/lib/samples.ts ./lib/
 COPY --from=builder --chown=node:node /app/drizzle ./drizzle
 USER node
 EXPOSE 3000

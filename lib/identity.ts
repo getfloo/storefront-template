@@ -22,10 +22,10 @@ export type ApiKeyCaller = {
 export type Caller = User | ApiKeyCaller;
 
 const NOT_FROM_GATEWAY =
-  "this request did not come through the floo gateway. /api is an api_key route in floo.app.toml.";
+  "this request did not come through the floo gateway. Only /api (access = \"api_key\") and /admin (access = \"accounts\") carry an identity; see floo.app.toml.";
 
-// The gateway strips every inbound X-Floo-* header and injects its own on /api, an
-// api_key route, so these are trustworthy only there. Shoppers on public pages carry
+// The gateway strips every inbound X-Floo-* header and injects its own on /api (an
+// api_key route) and /admin (an accounts route), so these are trustworthy only there. Shoppers on public pages carry
 // none of them; their sign-in is lib/customer.ts.
 export function callerFrom(requestHeaders: Headers): Caller {
   const required = (header: string): string => {
