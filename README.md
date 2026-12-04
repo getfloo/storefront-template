@@ -1,6 +1,8 @@
-# Storefront template for floo
+# Build your own online store with your agent
 
-A small online store: a product catalog, a cart, Stripe Checkout, customer accounts with order history, and an API your agents use to run fulfillment.
+A Next.js ecommerce store you own and your agent can change: a product catalog, a cart, Stripe Checkout with shipping and tax, customer accounts with order history, and an API your agents use to run fulfillment. Paste one prompt into Claude Code, Codex or Cursor and it deploys on [floo](https://getfloo.com) with Postgres, photo storage and sign-in. Your only setup is a Stripe key.
+
+The walkthrough, with every step tested end to end: [How to build your own online store with your agent](https://getfloo.com/blog/build-your-own-online-store-with-your-agent).
 
 ![The shop page of the storefront template](docs/screenshot.png)
 
@@ -93,11 +95,13 @@ Ask your agent for changes like these:
 
 `[[routes]]` in `floo.app.toml` applies to every environment, so dev is public like prod, with Stripe in test mode. Stripe sends webhooks without a floo sign-in, so an environment behind floo's team sign-in never receives them. Your machine and preview environments get no Stripe webhooks either: only dev and prod have an endpoint. `tests/webhook.test.ts` signs events with a test secret, so webhook handling is tested without Stripe.
 
-## Known limits
+## Building on it
 
-- Stock is checked at checkout but not held while the shopper pays, so two shoppers can buy the last unit. Both orders are recorded, stock stops at zero, and the agent sees both in `/api/orders?status=paid`.
-- One currency (`CURRENCY` in `lib/store.ts`) and no discount codes. Shipping rates are flat per order, not by weight or destination.
-- floo does not send order emails yet; Stripe's receipt is the buyer's confirmation.
+The template is a starting point. Discount codes, order emails, more currencies, carrier rates, reserved stock: ask your agent and it builds them on top. A few facts it needs when it does:
+
+- Stock is checked at checkout but not held while the shopper pays, so two shoppers can buy the last unit. Both orders are recorded, stock stops at zero, and both appear in `/api/orders?status=paid`.
+- Currency, shipping rates and the tax switch live in `lib/store.ts`.
+- Stripe's receipt is the buyer's confirmation; the store sends no email of its own.
 
 ## Local development
 
