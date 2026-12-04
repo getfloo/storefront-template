@@ -15,6 +15,7 @@ The walkthrough, with every step tested end to end: [How to build your own onlin
 - **Customer accounts.** Shoppers sign up with email and password, confirm a code floo emails, and see their orders at `/orders`. floo runs the sign-in and keeps users in your database. Guests can check out too.
 - **Product photos.** Your agent uploads a product's photo through the API; floo stores it in a private bucket per environment and the store serves it with a year-long cache. No image files in Git, no redeploy.
 - **Found by search.** Each product page has its own title, description and link-preview tags, and `/sitemap.xml` lists every product as it is added.
+- **Owner page.** `/admin`, behind floo sign-in for you and the people you invite: ship orders, add products, upload photos, change prices and stock. No agent or terminal needed.
 - **Agent API.** List paid orders, mark them fulfilled, add products, upload their photos, and change prices and stock, with an app API key and a generated OpenAPI document.
 
 ## Deploy with your agent
@@ -50,17 +51,18 @@ Dev uses Stripe test mode; prod uses live mode. Each environment holds its own k
    floo deploy --rebuild
    ```
 2. Nothing to do for webhooks. Each deploy creates or updates one Stripe webhook endpoint for the environment's URL, with the events and API version the store reads, and keeps its signing secret in the database (`scripts/stripe-webhook.ts`). A custom domain is picked up on the next deploy. A restricted key needs write access to Webhook Endpoints. If you added a webhook endpoint by hand before, delete it: it signs with a secret the store no longer uses.
-3. Load sample products into the empty store through its API, with a key minted as in [Run the store with an agent](#run-the-store-with-an-agent):
-   ```sh
-   STORE_URL=https://<your-dev-url> STORE_API_KEY=<key> npm run seed
-   ```
+3. Dev already has six sample products: outside prod, each deploy adds them while the catalog is empty (`scripts/samples.ts`). Prod starts empty.
 4. Buy something with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
 
 To collect tax, set up Stripe Tax in the Dashboard (your business address and where you are registered), in test mode and again in live mode, then set `COLLECT_TAX = true` in `lib/store.ts` and push. Until Stripe Tax is set up, Checkout refuses to open with it on.
 
 To go live, repeat step 1 in Stripe's live mode with `--env prod`, then release: `gh release create v1` for your GitHub repository, or `floo promote` for a floo-hosted project.
 
-## Run the store with an agent
+## Run the store
+
+Open `/admin` on the store. floo signs you in, and you get the orders to ship, with each shipping address, and every product, where you change the name, price, stock and photo, take a product out of the shop, or add one. It is open to the app's members: you, and anyone you invite with `floo apps invite`. Shoppers never see it.
+
+### With an agent
 
 Mint an app API key with the `api` scope and hand it to your fulfillment agent:
 

@@ -13,13 +13,15 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
 - `/images/<key>`: product photos from the `[managed.images]` bucket (`lib/images.ts`).
   Public, cached for a year: a new photo always gets a new key.
 - `/sitemap.xml`, `/robots.txt`: built per request from the products table.
+- `/admin`: the owner page (orders to ship, products, photos), behind `access = "accounts"`:
+  floo signs in the app's members.
 - `/webhooks/stripe`: Stripe's webhook. Public; the signature is the check.
 - `/api/products`, `/api/products/{id}`, `/api/products/{id}/image`, `/api/orders`,
   `/api/orders/{id}`, `/api/orders/{id}/fulfill`: the agent API, behind `access = "api_key"`.
 
 ## Order rules (keep these true)
 - `lib/orders.ts` owns every write. Pages, server actions (`app/actions.ts`), the
-  webhook (`lib/webhook.ts`) and the API call it; `scripts/seed.ts` goes through the API.
+  webhook (`lib/webhook.ts`), the API and the owner page (`app/admin/actions.ts`) call it.
 - An order is created `pending` at checkout with the prices the shopper saw
   (`order_items.unit_cents`), and Stripe charges exactly those (`checkoutLineItems`).
   Never send Stripe a price from anywhere else.
@@ -45,12 +47,16 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
   `id` as `orders.customer_id`. Never add password storage or your own sessions.
 - `/api` callers come from `callerFrom(request.headers)` in `lib/identity.ts`: an app
   API key with the `api` scope, or an app member's own floo key.
+- `/admin` pages and every action in `app/admin/actions.ts` start with `requireOwner()`
+  (`lib/owner.ts`). Next.js accepts a server action posted to any path, so the route
+  alone does not protect an action: the identity check inside it does.
 - `/webhooks/stripe` trusts nothing but `stripe.webhooks.constructEvent` on the raw
   body (`request.text()`). Never parse the body first.
 
 ## Secrets
-- `STRIPE_SECRET_KEY` is `required` in `floo.app.toml`; the user sets it with
-  `floo env set STRIPE_SECRET_KEY --stdin`, `--env prod` for the live key. Never ask
+- `STRIPE_SECRET_KEY` is `required` in `floo.app.toml`; the user sets it themselves,
+  as a secret in the web service's environment variables in the floo dashboard or with
+  `floo env set STRIPE_SECRET_KEY --stdin` (`--env prod` for the live key). Never ask
   the user to paste it into the chat.
 - There is no webhook secret to set. `migrate_command` runs `scripts/stripe-webhook.ts`,
   which keeps one webhook endpoint per environment pointed at `FLOO_APP_URL` and stores
@@ -62,9 +68,9 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
   `STORAGE_*_IMAGES` values come from `[managed.images]`; nobody sets them.
 
 ## Product photos
-- `product.image` is a file under `public/` (the seed's) or `/images/<key>` in the
+- `product.image` is a file under `public/` (the samples') or `/images/<key>` in the
   bucket, or null. Pages render it through `ProductImage` in `app/product-image.tsx`.
-- Upload only through `PUT /api/products/{id}/image`: it stores the new photo under a
+- Upload only through `replaceProductImage` in `lib/catalog.ts` (the API's `PUT /api/products/{id}/image` and the owner page): it stores the new photo under a
   fresh key, points the product at it, then deletes the old one. Never overwrite a
   key; the year-long cache would keep serving the old photo.
 - SVG is not an accepted upload type, because an SVG can run script on the store's origin.

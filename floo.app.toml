@@ -19,14 +19,24 @@ access = "api_key"
 scope = "api"
 service = "web"
 
+# The owner page: products, photos and orders to ship. floo signs in the app's members
+# (the people who created or were invited to the app) and sends their identity; shoppers
+# are not app members and get floo's sign-in page. Each action checks the identity too
+# (lib/owner.ts), because Next.js accepts a server action posted to any path.
+[[routes]]
+path = "/admin"
+access = "accounts"
+service = "web"
+
 [services.web]
 type = "web"
 path = "."
 port = 3000
 # Runs once per deploy before traffic moves; a failure stops the deploy and the
 # previous revision keeps serving. floo dev runs it before starting the app.
-# Then points this environment's Stripe webhook at its URL (scripts/stripe-webhook.ts).
-migrate_command = "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/stripe-webhook.ts"
+# Then adds sample products outside prod while the catalog is empty (scripts/samples.ts),
+# and points this environment's Stripe webhook at its URL (scripts/stripe-webhook.ts).
+migrate_command = "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/samples.ts && node_modules/.bin/tsx scripts/stripe-webhook.ts"
 dev_command = "npm run dev"
 # 0 bills only while serving requests. A webhook to a service scaled to zero waits for
 # a cold start; set min_instances = 1 under [environments.prod.resources] to keep prod
