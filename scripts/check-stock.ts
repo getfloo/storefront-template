@@ -30,6 +30,9 @@ try {
   const attempts = await Promise.allSettled(carts.map(id => createPendingOrder(id, null)));
   const wins = attempts.flatMap(r => r.status === "fulfilled" ? [r.value] : []);
   assert.equal(wins.length, 1);
+  for (const result of attempts) {
+    if (result.status === "rejected") assert.match(result.reason.message, /Only 0/);
+  }
   const held = wins[0];
   assert.equal((await getProduct(mug.id))?.stock, 1);
   assert.equal((await getProductBySlug("mug"))?.stock, 0);
@@ -42,12 +45,16 @@ try {
   assert.equal(await openCheckout(held.cartId, "other"), undefined);
   assert.equal(await openCheckout(mixed, null), undefined);
   await assert.rejects(createPendingOrder(held.cartId, null), /open checkout/);
+  await assert.rejects(setCartQuantity(held.cartId, cup.id, 1), /open checkout/);
+  await assert.rejects(setCartQuantity(held.cartId, mug.id, 0), /open checkout/);
   await assert.rejects(attachCheckoutSession(held.id, "replacement"), /already attached/);
   assert.equal(await markExpired(held.id, "wrong"), false);
   assert.equal(await pay(held, "wrong"), false);
   assert.equal((await getOrder(held.id))?.status, "pending");
   assert.equal(await markExpired(held.id, held.id), true);
   assert.equal(await markExpired(held.id, held.id), false);
+  await setCartQuantity(held.cartId, cup.id, 1);
+  assert.equal((await cartLines(held.cartId)).length, 2);
   assert.equal((await getProductBySlug("mug"))?.stock, 1);
   const abandoned = await createPendingOrder(mixed, null);
   assert.equal(await markExpired(abandoned.id, null), true);
@@ -57,6 +64,7 @@ try {
   const winner = await createPendingOrder(mixed, null);
   await attachCheckoutSession(winner.id, winner.id);
   assert.equal(await pay(held), false);
+  assert.equal((await cartLines(held.cartId)).length, 2);
   assert.equal(await pay(late), false);
   assert.equal(await pay(late), false);
   for (const exception of [held, late]) {

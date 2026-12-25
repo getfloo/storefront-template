@@ -129,19 +129,31 @@ export async function cartLines(cartId: string): Promise<CartLine[]> {
   return rows;
 }
 
+type Transaction = Pick<ReturnType<typeof getDb>, "select">;
+
+// A second browser tab can post a cart change while the first tab is paying.
+async function lockEditableCart(tx: Transaction, cartId: string) {
+  await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cartId)).for("update");
+  const [open] = await tx.select({ id: orders.id }).from(orders)
+    .where(and(eq(orders.cartId, cartId), eq(orders.status, "pending"), sql`${orders.holdUntil} > statement_timestamp()`));
+  if (open) throw new UserError("This cart has an open checkout. Finish it, cancel it from your cart or wait for the hold to expire.");
+}
+
 /** Sets how many of a product the cart holds; 0 removes it. Capped at stock and MAX_PER_PRODUCT. */
 export async function setCartQuantity(cartId: string, productId: string, quantity: number): Promise<void> {
-  const db = getDb();
-  if (quantity <= 0) {
-    await db.delete(cartItems).where(and(eq(cartItems.cartId, cartId), eq(cartItems.productId, productId)));
-    return;
-  }
-  const [product] = await db.select(available).from(products).where(and(eq(products.id, productId), eq(products.active, true)));
-  if (!product) throw new UserError("That product is no longer for sale.");
-  const capped = Math.min(quantity, MAX_PER_PRODUCT, product.stock);
-  if (capped === 0) throw new UserError(`${product.name} is out of stock.`);
-  await db.insert(cartItems).values({ cartId, productId, quantity: capped })
-    .onConflictDoUpdate({ target: [cartItems.cartId, cartItems.productId], set: { quantity: capped } });
+  await getDb().transaction(async tx => {
+    await lockEditableCart(tx, cartId);
+    if (quantity <= 0) {
+      await tx.delete(cartItems).where(and(eq(cartItems.cartId, cartId), eq(cartItems.productId, productId)));
+      return;
+    }
+    const [product] = await tx.select(available).from(products).where(and(eq(products.id, productId), eq(products.active, true)));
+    if (!product) throw new UserError("That product is no longer for sale.");
+    const capped = Math.min(quantity, MAX_PER_PRODUCT, product.stock);
+    if (capped === 0) throw new UserError(`${product.name} is out of stock.`);
+    await tx.insert(cartItems).values({ cartId, productId, quantity: capped })
+      .onConflictDoUpdate({ target: [cartItems.cartId, cartItems.productId], set: { quantity: capped } });
+  });
 }
 
 /**
@@ -150,10 +162,7 @@ export async function setCartQuantity(cartId: string, productId: string, quantit
  */
 export async function createPendingOrder(cartId: string, customer: { id: string; email: string } | null): Promise<OrderWithItems> {
   return getDb().transaction(async (tx) => {
-    await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cartId)).for("update");
-    const [open] = await tx.select({ id: orders.id }).from(orders)
-      .where(and(eq(orders.cartId, cartId), eq(orders.status, "pending"), sql`${orders.holdUntil} > statement_timestamp()`));
-    if (open) throw new UserError("This cart has an open checkout. Finish it or wait for the one-hour hold to expire.");
+    await lockEditableCart(tx, cartId);
     const lines = await tx.select({ product: products, quantity: cartItems.quantity })
       .from(cartItems).innerJoin(products, eq(products.id, cartItems.productId))
       .where(eq(cartItems.cartId, cartId)).orderBy(asc(products.id)).for("update", { of: products });
@@ -223,6 +232,7 @@ export async function markPaid(payment: {
       .where(and(eq(orders.id, payment.orderId), eq(orders.checkoutSessionId, payment.checkoutSessionId),
         inArray(orders.status, ["pending", "expired"]))).for("update");
     if (!pending) return false;
+    await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, pending.cartId)).for("update");
     // Serialize against new holds, then check time again after any lock wait.
     const items = await tx.select({ productId: products.id, quantity: orderItems.quantity })
       .from(orderItems).innerJoin(products, eq(products.id, orderItems.productId))
