@@ -21,6 +21,11 @@ describe("committed migrations", () => {
     expect(tables.get("orders")).toContain(`CHECK ("orders"."status" in ('pending', 'paid', 'fulfilled', 'expired'))`);
   });
 
+  it("keeps existing orders unreserved and supports payment review", () => {
+    expect(sql).toContain('ADD COLUMN "hold_until" timestamp with time zone');
+    expect(sql).toContain(`'fulfilled', 'expired', 'payment_review'`);
+  });
+
   it("drops the starter's tables", () => {
     expect(sql).toContain('DROP TABLE "notes" CASCADE');
     expect(sql).toContain('DROP TABLE "users" CASCADE');

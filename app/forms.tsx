@@ -4,7 +4,7 @@ import { createAuthClient } from "better-auth/react";
 import { emailOTPClient } from "better-auth/client/plugins";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
-import { type FormState, addToCart, checkout, updateCartLine } from "./actions";
+import { type FormState, addToCart, cancelCheckout, checkout, updateCartLine } from "./actions";
 import { MAX_PER_PRODUCT } from "@/lib/store";
 
 const button = "cursor-pointer rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:cursor-default disabled:opacity-60";
@@ -46,6 +46,18 @@ export function CartLineForm({ productId, quantity, stock }: { productId: string
       <QuantitySelect max={Math.max(stock, quantity)} defaultValue={quantity} />
       <button type="submit" disabled={pending} className="cursor-pointer text-sm text-accent hover:underline">Update</button>
       <button type="submit" name="quantity" value="0" disabled={pending} className="cursor-pointer text-sm text-muted hover:text-danger">Remove</button>
+      <ErrorText error={state.error} />
+    </form>
+  );
+}
+
+export function CancelCheckoutForm({ orderId }: { orderId: string }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(cancelCheckout, {});
+  return (
+    <form action={action} className="flex flex-col items-start gap-2">
+      <input type="hidden" name="orderId" value={orderId} />
+      <p>Items are held for up to one hour. Cancel the open checkout to change your order.</p>
+      <button type="submit" disabled={pending} className={button}>Cancel open checkout</button>
       <ErrorText error={state.error} />
     </form>
   );

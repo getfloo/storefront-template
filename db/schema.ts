@@ -40,7 +40,7 @@ export const cartItems = pgTable("cart_items", {
   check("cart_items_quantity_positive", sql`${table.quantity} > 0`),
 ]);
 
-export const ORDER_STATUSES = ["pending", "paid", "fulfilled", "expired"] as const;
+export const ORDER_STATUSES = ["pending", "paid", "fulfilled", "expired", "payment_review"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 /**
@@ -52,6 +52,8 @@ export const orders = pgTable("orders", {
   id: uuid("id").defaultRandom().primaryKey(),
   status: text("status").$type<OrderStatus>().default("pending").notNull(),
   cartId: uuid("cart_id").notNull(),
+  // Null on pre-migration orders. Only unexpired pending orders hold stock.
+  holdUntil: timestamp("hold_until", { withTimezone: true }),
   checkoutSessionId: text("checkout_session_id"),
   // The User accounts id when the shopper was signed in; null for a guest checkout.
   customerId: text("customer_id"),
@@ -72,8 +74,9 @@ export const orders = pgTable("orders", {
 }, (table) => [
   uniqueIndex("orders_checkout_session_id_idx").on(table.checkoutSessionId),
   index("orders_customer_id_created_at_idx").on(table.customerId, table.createdAt),
+  index("orders_pending_hold_idx").on(table.status, table.holdUntil),
   index("orders_status_created_at_idx").on(table.status, table.createdAt),
-  check("orders_status_known", sql`${table.status} in ('pending', 'paid', 'fulfilled', 'expired')`),
+  check("orders_status_known", sql`${table.status} in ('pending', 'paid', 'fulfilled', 'expired', 'payment_review')`),
 ]);
 
 /** What an order contained, with the name and price at checkout, so later edits never rewrite history. */
@@ -85,6 +88,7 @@ export const orderItems = pgTable("order_items", {
   quantity: integer("quantity").notNull(),
 }, (table) => [
   primaryKey({ columns: [table.orderId, table.productId] }),
+  index("order_items_product_idx").on(table.productId),
   check("order_items_quantity_positive", sql`${table.quantity} > 0`),
 ]);
 

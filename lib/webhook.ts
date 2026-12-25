@@ -32,7 +32,7 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     case "checkout.session.async_payment_failed":
     case "checkout.session.expired": {
       const session = event.data.object;
-      if (session.client_reference_id) await markExpired(session.client_reference_id);
+      if (session.client_reference_id) await markExpired(session.client_reference_id, session.id);
       return;
     }
     default:

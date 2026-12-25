@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ensureCartId, currentCartId } from "@/lib/cart";
 import { currentCustomer } from "@/lib/customer";
-import { UserError, attachCheckoutSession, checkoutLineItems, checkoutShippingOptions, createPendingOrder, setCartQuantity } from "@/lib/orders";
+import { UserError, markExpired, openCheckout, attachCheckoutSession, checkoutLineItems, checkoutShippingOptions, createPendingOrder, setCartQuantity } from "@/lib/orders";
 import { COLLECT_TAX, SHIP_TO_COUNTRIES } from "@/lib/store";
 import { requiredEnv } from "@/lib/env";
 import { getStripe } from "@/lib/stripe";
@@ -42,6 +42,24 @@ export async function updateCartLine(_state: FormState, formData: FormData): Pro
   return {};
 }
 
+export async function cancelCheckout(_state: FormState, form: FormData): Promise<FormState> {
+  const cartId = await currentCartId();
+  if (!cartId) return { error: "No active cart." };
+  const customer = await currentCustomer();
+  const order = await openCheckout(cartId, customer?.id ?? null);
+  if (!order?.session || order.id !== form.get("orderId")) return { error: "Refresh your cart." };
+  try {
+    const closed = await getStripe().checkout.sessions.expire(order.session);
+    if (closed.status !== "expired") return { error: "Checkout is still pending." };
+  } catch {
+    // A completed or unreachable Session may already have taken payment.
+    return { error: "Could not confirm cancellation. Check your payment before trying again." };
+  }
+  await markExpired(order.id, order.session);
+  revalidatePath("/cart");
+  return {};
+}
+
 /** Freezes the cart into a pending order and sends the shopper to Stripe Checkout. */
 export async function checkout(): Promise<FormState> {
   const cartId = await currentCartId();
@@ -50,22 +68,30 @@ export async function checkout(): Promise<FormState> {
   let url: string;
   try {
     const order = await createPendingOrder(cartId, customer);
-    const appUrl = requiredEnv("FLOO_APP_URL");
-    const session = await getStripe().checkout.sessions.create({
-      mode: "payment",
-      // The webhook finds the order by this id (lib/webhook.ts).
-      client_reference_id: order.id,
-      customer_email: customer?.email,
-      line_items: checkoutLineItems(order),
-      shipping_address_collection: { allowed_countries: [...SHIP_TO_COUNTRIES] },
-      shipping_options: checkoutShippingOptions(order),
-      automatic_tax: { enabled: COLLECT_TAX },
-      success_url: `${appUrl}/thanks`,
-      cancel_url: `${appUrl}/cart`,
-    });
-    await attachCheckoutSession(order.id, session.id);
-    if (!session.url) throw new Error("Stripe returned a Checkout Session without a URL.");
-    url = session.url;
+    try {
+      if (!order.holdUntil) throw new Error("Checkout missing stock hold");
+      const appUrl = requiredEnv("FLOO_APP_URL");
+      const session = await getStripe().checkout.sessions.create({
+        mode: "payment",
+        expires_at: order.holdUntil.getTime() / 1000,
+        // The webhook finds the order by this id (lib/webhook.ts).
+        client_reference_id: order.id,
+        customer_email: customer?.email,
+        line_items: checkoutLineItems(order),
+        shipping_address_collection: { allowed_countries: [...SHIP_TO_COUNTRIES] },
+        shipping_options: checkoutShippingOptions(order),
+        automatic_tax: { enabled: COLLECT_TAX },
+        success_url: `${appUrl}/thanks`,
+        cancel_url: `${appUrl}/cart`,
+      }, { idempotencyKey: order.id });
+      if (!session.url) throw new Error("Stripe returned a Checkout Session without a URL.");
+      await attachCheckoutSession(order.id, session.id);
+      url = session.url;
+    } catch (error) {
+      // No redirect was issued. Never release a Session that was already attached.
+      await markExpired(order.id, null);
+      throw error;
+    }
   } catch (error) {
     if (error instanceof UserError) return { error: error.message };
     throw error;

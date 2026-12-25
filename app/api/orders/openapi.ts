@@ -5,7 +5,7 @@ import { ApiError, type Operation } from "@/lib/openapi";
 
 export const OrderJson = z.object({
   id: z.uuid(),
-  status: z.enum(ORDER_STATUSES).meta({ description: "pending until Stripe confirms payment; paid orders are ready to ship." }),
+  status: z.enum(ORDER_STATUSES).meta({ description: "Only paid orders can ship. payment_review records payment without a live reservation." }),
   email: z.string().nullable(),
   customerId: z.string().nullable().meta({ description: "The shopper's account id, or null for a guest checkout." }),
   totalCents: z.int().meta({ description: "What Stripe charged: items, shipping and tax. The items' sum until the order is paid." }),

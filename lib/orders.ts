@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { type OrderStatus, ORDER_STATUSES, cartItems, carts, orderItems, orders, products } from "@/db/schema";
@@ -40,7 +40,7 @@ export const ProductInput = z.object({
   name: text("Name", 120),
   description: text("Description", 2000),
   priceCents: wholeNumber("Price", 50).meta({ description: `Price in the smallest unit of ${CURRENCY}, for example 2400 for $24.00. Stripe's minimum is 50.` }),
-  stock: wholeNumber("Stock", 0).meta({ description: "Units available to sell." }),
+  stock: wholeNumber("Stock", 0).meta({ description: "Physical units on hand, including pending holds." }),
   image: z.string().regex(/^\/[\w./-]+$/, { error: "Image must be a path under public/, like /products/tote.svg." }).optional()
     .meta({ description: "A file in the app's public/ folder, like /products/tote.svg. Omit it and upload a photo with PUT /api/products/{id}/image instead." }),
 });
@@ -71,14 +71,24 @@ export type OrderItem = typeof orderItems.$inferSelect;
 export type OrderWithItems = Order & { items: OrderItem[] };
 export type CartLine = { product: Product; quantity: number };
 
+// Physical stock stays on the product until settlement. Expiry works even if
+// a webhook never arrives. Read holds in a fresh statement after locking stock.
+const reserved = sql<number>`coalesce((
+  select sum(i.quantity) from order_items i join orders o on o.id = i.order_id
+  where i.product_id = "products"."id" and o.status = 'pending'
+    and o.hold_until > statement_timestamp()
+), 0)`;
+const available = { ...getTableColumns(products),
+  stock: sql<number>`greatest(${products.stock} - ${reserved}, 0)::int`.as("stock") };
+
 export async function listProducts(options: { includeInactive?: boolean } = {}): Promise<Product[]> {
-  return getDb().select().from(products)
+  return getDb().select(options.includeInactive ? getTableColumns(products) : available).from(products)
     .where(options.includeInactive ? undefined : eq(products.active, true))
     .orderBy(asc(products.name));
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | undefined> {
-  const [product] = await getDb().select().from(products)
+  const [product] = await getDb().select(available).from(products)
     .where(and(eq(products.slug, slug), eq(products.active, true)));
   return product;
 }
@@ -90,9 +100,16 @@ export async function createProduct(input: z.output<typeof ProductInput>): Promi
 }
 
 export async function updateProduct(id: string, patch: z.output<typeof ProductPatch>): Promise<Product | undefined> {
-  const [product] = await getDb().update(products).set({ ...patch, updatedAt: new Date() })
-    .where(eq(products.id, id)).returning();
-  return product;
+  return getDb().transaction(async tx => {
+    if (patch.stock !== undefined) {
+      await tx.select({ id: products.id }).from(products).where(eq(products.id, id)).for("update");
+      const [held] = await tx.select({ units: reserved.mapWith(Number) }).from(products).where(eq(products.id, id));
+      if (held && patch.stock < held.units) throw new Conflict("Stock cannot fall below active checkout holds.");
+    }
+    const [product] = await tx.update(products).set({ ...patch, updatedAt: new Date() })
+      .where(eq(products.id, id)).returning();
+    return product;
+  });
 }
 
 export async function getProduct(id: string): Promise<Product | undefined> {
@@ -106,7 +123,7 @@ export async function createCart(): Promise<string> {
 }
 
 export async function cartLines(cartId: string): Promise<CartLine[]> {
-  const rows = await getDb().select({ product: products, quantity: cartItems.quantity })
+  const rows = await getDb().select({ product: available, quantity: cartItems.quantity })
     .from(cartItems).innerJoin(products, eq(products.id, cartItems.productId))
     .where(eq(cartItems.cartId, cartId)).orderBy(asc(products.name));
   return rows;
@@ -119,7 +136,7 @@ export async function setCartQuantity(cartId: string, productId: string, quantit
     await db.delete(cartItems).where(and(eq(cartItems.cartId, cartId), eq(cartItems.productId, productId)));
     return;
   }
-  const [product] = await db.select().from(products).where(and(eq(products.id, productId), eq(products.active, true)));
+  const [product] = await db.select(available).from(products).where(and(eq(products.id, productId), eq(products.active, true)));
   if (!product) throw new UserError("That product is no longer for sale.");
   const capped = Math.min(quantity, MAX_PER_PRODUCT, product.stock);
   if (capped === 0) throw new UserError(`${product.name} is out of stock.`);
@@ -129,22 +146,31 @@ export async function setCartQuantity(cartId: string, productId: string, quantit
 
 /**
  * Freezes the cart into a pending order at today's prices, refusing anything inactive
- * or short on stock. Stock is not held: it goes down when the order is paid.
+ * or short on stock. Lock products in a consistent order before checking live holds.
  */
 export async function createPendingOrder(cartId: string, customer: { id: string; email: string } | null): Promise<OrderWithItems> {
   return getDb().transaction(async (tx) => {
+    await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cartId)).for("update");
+    const [open] = await tx.select({ id: orders.id }).from(orders)
+      .where(and(eq(orders.cartId, cartId), eq(orders.status, "pending"), sql`${orders.holdUntil} > statement_timestamp()`));
+    if (open) throw new UserError("This cart has an open checkout. Finish it or wait for the one-hour hold to expire.");
     const lines = await tx.select({ product: products, quantity: cartItems.quantity })
       .from(cartItems).innerJoin(products, eq(products.id, cartItems.productId))
-      .where(eq(cartItems.cartId, cartId));
+      .where(eq(cartItems.cartId, cartId)).orderBy(asc(products.id)).for("update", { of: products });
     if (lines.length === 0) throw new UserError("Your cart is empty.");
+    const counts = await tx.select({ id: products.id, stock: available.stock }).from(products)
+      .where(inArray(products.id, lines.map(line => line.product.id)));
+    const remaining = new Map(counts.map(p => [p.id, p.stock]));
     for (const { product, quantity } of lines) {
       if (!product.active) throw new UserError(`${product.name} is no longer for sale. Remove it to check out.`);
-      if (product.stock < quantity) {
-        throw new UserError(`Only ${product.stock} of ${product.name} left. Lower the quantity to check out.`);
+      const left = remaining.get(product.id) ?? 0;
+      if (left < quantity) {
+        throw new UserError(`Only ${left} of ${product.name} left. Lower the quantity to check out.`);
       }
     }
     const [order] = await tx.insert(orders).values({
       cartId,
+      holdUntil: sql`date_trunc('second', statement_timestamp()) + interval '1 hour'`,
       customerId: customer?.id ?? null,
       email: customer?.email ?? null,
       totalCents: lines.reduce((sum, line) => sum + line.product.priceCents * line.quantity, 0),
@@ -161,14 +187,26 @@ export async function createPendingOrder(cartId: string, customer: { id: string;
   });
 }
 
+// Re-read the shopper identity and cart for every cancellation, including stale forms.
+export async function openCheckout(cartId: string, customerId: string | null) {
+  const [order] = await getDb().select({ id: orders.id, session: orders.checkoutSessionId }).from(orders)
+    .where(and(eq(orders.cartId, cartId), eq(orders.status, "pending"),
+      customerId === null ? isNull(orders.customerId) : eq(orders.customerId, customerId),
+      sql`${orders.holdUntil} > statement_timestamp()`));
+  return order;
+}
+
 export async function attachCheckoutSession(orderId: string, checkoutSessionId: string): Promise<void> {
-  await getDb().update(orders).set({ checkoutSessionId }).where(eq(orders.id, orderId));
+  const [bound] = await getDb().update(orders).set({ checkoutSessionId })
+    .where(and(eq(orders.id, orderId), eq(orders.status, "pending"), isNull(orders.checkoutSessionId),
+      sql`${orders.holdUntil} > statement_timestamp()`)).returning({ id: orders.id });
+  if (!bound) throw new Conflict("Checkout is already attached or expired.");
 }
 
 /**
  * Records that Stripe has the money: pending to paid, stock down by what was bought,
- * and the shopper's cart emptied, in one transaction. Only a pending order moves, so
- * a retried webhook or a second paid event changes nothing and returns false.
+ * and the cart emptied in one transaction. Return true only for a new allocation.
+ * Record late payments for review without touching inventory or a newer cart.
  */
 export async function markPaid(payment: {
   orderId: string;
@@ -181,8 +219,17 @@ export async function markPaid(payment: {
   totalCents: number;
 }): Promise<boolean> {
   return getDb().transaction(async (tx) => {
+    const [pending] = await tx.select().from(orders)
+      .where(and(eq(orders.id, payment.orderId), eq(orders.checkoutSessionId, payment.checkoutSessionId),
+        inArray(orders.status, ["pending", "expired"]))).for("update");
+    if (!pending) return false;
+    // Serialize against new holds, then check time again after any lock wait.
+    const items = await tx.select({ productId: products.id, quantity: orderItems.quantity })
+      .from(orderItems).innerJoin(products, eq(products.id, orderItems.productId))
+      .where(eq(orderItems.orderId, pending.id)).orderBy(asc(products.id)).for("update", { of: products });
     const [order] = await tx.update(orders).set({
-      status: "paid",
+      status: sql`case when ${orders.status} = 'pending' and ${orders.holdUntil} > statement_timestamp()
+        then 'paid' else 'payment_review' end`,
       checkoutSessionId: payment.checkoutSessionId,
       email: sql`coalesce(${payment.email}, ${orders.email})`,
       shipping: payment.shipping,
@@ -191,13 +238,10 @@ export async function markPaid(payment: {
       taxCents: payment.taxCents,
       totalCents: payment.totalCents,
       paidAt: new Date(),
-    }).where(and(eq(orders.id, payment.orderId), eq(orders.status, "pending"))).returning();
-    if (!order) return false;
-    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+    }).where(and(eq(orders.id, payment.orderId), eq(orders.status, pending.status))).returning();
+    if (order.status === "payment_review") return false;
     for (const item of items) {
-      // Stock was checked at checkout but not held, so two shoppers can pay for the
-      // last unit. The payment already happened: record the order and stop at zero.
-      await tx.update(products).set({ stock: sql`greatest(${products.stock} - ${item.quantity}, 0)`, updatedAt: new Date() })
+      await tx.update(products).set({ stock: sql`${products.stock} - ${item.quantity}`, updatedAt: new Date() })
         .where(eq(products.id, item.productId));
     }
     await tx.delete(cartItems).where(eq(cartItems.cartId, order.cartId));
@@ -205,10 +249,11 @@ export async function markPaid(payment: {
   });
 }
 
-/** Stripe closed the checkout without payment. Only a pending order expires. */
-export async function markExpired(orderId: string): Promise<boolean> {
+/** Release a matching pending Session, or an unbound hold if setup failed. */
+export async function markExpired(orderId: string, sessionId: string | null): Promise<boolean> {
   const rows = await getDb().update(orders).set({ status: "expired" })
-    .where(and(eq(orders.id, orderId), eq(orders.status, "pending"))).returning({ id: orders.id });
+    .where(and(eq(orders.id, orderId), eq(orders.status, "pending"),
+      sessionId === null ? isNull(orders.checkoutSessionId) : eq(orders.checkoutSessionId, sessionId))).returning({ id: orders.id });
   return rows.length > 0;
 }
 
@@ -233,10 +278,10 @@ export async function getOrder(id: string): Promise<OrderWithItems | undefined> 
   return order;
 }
 
-/** A signed-in customer's paid and fulfilled orders, newest first. */
+/** Include settled payments waiting for manual review in shopper history. */
 export async function customerOrders(customerId: string): Promise<OrderWithItems[]> {
   const rows = await getDb().select().from(orders)
-    .where(and(eq(orders.customerId, customerId), inArray(orders.status, PAID_OR_LATER)))
+    .where(and(eq(orders.customerId, customerId), inArray(orders.status, [...PAID_OR_LATER, "payment_review"])))
     .orderBy(desc(orders.createdAt)).limit(100);
   return withItems(rows);
 }

@@ -8,10 +8,10 @@ The walkthrough, with every step tested end to end: [How to build your own onlin
 
 ## What you get
 
-- **Catalog and cart.** Products with prices and stock in managed Postgres. The cart lives on the server, keyed by a cookie, and never holds more than is in stock.
+- **Catalog and cart.** Products with prices and stock in managed Postgres. The cart lives on the server, keyed by a cookie, and checks availability again at checkout.
 - **Stripe Checkout.** Stripe hosts the payment page, so card numbers never reach your app or floo. Prices come from your database, so you create nothing in Stripe but an account. Stripe collects the shipping address and emails the receipt.
 - **Shipping and tax.** Shoppers pick Standard or Express at checkout, and Standard is free over $50; change the rates in `lib/store.ts`. Turn on `COLLECT_TAX` there and Stripe Tax adds sales tax, VAT or GST for the shopper's address. The order records the method, shipping cost, tax and amount charged.
-- **Orders that add up.** An order is paid only when Stripe's signed webhook says the money arrived. Stock goes down and the cart empties in the same transaction, and a retried webhook changes nothing. Delayed payment methods, such as bank debits, are recorded when they clear.
+- **Orders that add up.** An order is paid only when Stripe's signed webhook says the money arrived. Stock goes down and the cart empties in the same transaction, and a retried webhook changes nothing. A payment without a live hold goes to staff review.
 - **Customer accounts.** Shoppers sign up with email and password, confirm a code floo emails, and see their orders at `/orders`. floo runs the sign-in and keeps users in your database. Guests can check out too.
 - **Product photos.** Your agent uploads a product's photo through the API; floo stores it in a private bucket per environment and the store serves it with a year-long cache. No image files in Git, no redeploy.
 - **Found by search.** Each product page has its own title, description and link-preview tags, and `/sitemap.xml` lists every product as it is added.
@@ -99,9 +99,11 @@ Ask your agent for changes like these:
 
 ## Building on it
 
-The template is a starting point. Discount codes, order emails, more currencies, carrier rates, reserved stock: ask your agent and it builds them on top. A few facts it needs when it does:
+The template is a starting point. Discount codes, order emails, more currencies, carrier rates: ask your agent and it builds them on top. A few facts it needs when it does:
 
-- Stock is checked at checkout but not held while the shopper pays, so two shoppers can buy the last unit. Both orders are recorded, stock stops at zero, and both appear in `/api/orders?status=paid`.
+- Checkout holds the cart for one hour. The catalog subtracts active holds from physical stock. The owner page and product API show physical stock. To change a cart after leaving Checkout, cancel the open Session on the cart page. A closed or failed Session releases the hold. If a notification is lost, availability returns at the deadline.
+- A signed payment processed after the deadline, after expiry, or for an older Session without a hold appears under **Payments to review** and `/api/orders?status=payment_review`. This includes delayed bank payments. Check Stripe and inventory before arranging a refund or replacement outside the template. Review orders cannot ship through the API. There is no automatic refund or review resolution.
+- Run `scripts/test-stock` after `npm ci` with Docker and OpenSSL. Eight carts compete for one mug in disposable Postgres 17. No Stripe key is needed.
 - Currency, shipping rates and the tax switch live in `lib/store.ts`.
 - Stripe's receipt is the buyer's confirmation; the store sends no email of its own.
 

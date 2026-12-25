@@ -76,7 +76,7 @@ describe("POST /webhooks/stripe", () => {
 
   it.each(["checkout.session.expired", "checkout.session.async_payment_failed"])("expires the order on %s", async (type) => {
     await deliver(event(type, { client_reference_id: paid.client_reference_id, payment_status: "unpaid" }));
-    expect(markExpired).toHaveBeenCalledWith(paid.client_reference_id);
+    expect(markExpired).toHaveBeenCalledWith(paid.client_reference_id, "cs_test_1");
     expect(markPaid).not.toHaveBeenCalled();
   });
 

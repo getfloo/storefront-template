@@ -44,7 +44,7 @@ const product = {
   createdAt: new Date("2026-01-01T00:00:00Z"), updatedAt: new Date("2026-01-02T00:00:00Z"),
 };
 const order = {
-  id: orderId, status: "paid" as const, cartId: "5d1c8f7a-3b2e-4c6d-9a8b-7e6f5d4c3b2a", checkoutSessionId: "cs_test_1",
+  id: orderId, status: "paid" as const, cartId: "5d1c8f7a-3b2e-4c6d-9a8b-7e6f5d4c3b2a", holdUntil: null, checkoutSessionId: "cs_test_1",
   customerId: null, email: "sam@example.com", totalCents: 6300, currency: "usd",
   shippingMethod: "Express", shippingCents: 1500, taxCents: 0,
   shipping: { name: "Sam" }, createdAt: new Date("2026-01-03T00:00:00Z"), paidAt: new Date("2026-01-03T00:01:00Z"), fulfilledAt: null,

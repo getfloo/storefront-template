@@ -1,13 +1,18 @@
 import Link from "next/link";
-import { CartLineForm, CheckoutForm } from "@/app/forms";
+import { currentCustomer } from "@/lib/customer";
+import { CancelCheckoutForm, CartLineForm, CheckoutForm } from "@/app/forms";
 import { currentCartId } from "@/lib/cart";
-import { cartLines } from "@/lib/orders";
+import { cartLines, openCheckout } from "@/lib/orders";
 import { COLLECT_TAX, FREE_SHIPPING_FROM_CENTS, SHIPPING_RATES, formatMoney } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 export default async function Cart() {
   const cartId = await currentCartId();
+  if (cartId) {
+    const open = await openCheckout(cartId, (await currentCustomer())?.id ?? null);
+    if (open?.session) return <CancelCheckoutForm orderId={open.id} />;
+  }
   const lines = cartId ? await cartLines(cartId) : [];
   if (lines.length === 0) {
     return <p className="text-muted">Your cart is empty. <Link href="/" className="text-accent hover:underline">Keep shopping</Link>.</p>;

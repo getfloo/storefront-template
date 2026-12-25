@@ -24,13 +24,26 @@ function Address({ shipping }: { shipping: Shipping | null }) {
 /** The store's back office for its owners: orders to ship and the catalog. Behind floo sign-in (floo.app.toml). */
 export default async function Owner() {
   const owner = await requireOwner();
-  const [toShip, catalog] = await Promise.all([listOrders("paid"), listProducts({ includeInactive: true })]);
+  const [toShip, review, catalog] = await Promise.all([listOrders("paid"), listOrders("payment_review"), listProducts({ includeInactive: true })]);
   return (
     <div className="flex flex-col gap-10">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Owner</h1>
         <p className="text-sm text-muted">Signed in as {owner.email}.</p>
       </div>
+
+      {review.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">Payments to review</h2>
+          <p>These payments arrived without a live hold. Check stock and the payment before arranging a replacement or refund.</p>
+          {review.map(order => (
+            <article key={order.id} className="rounded-md border bg-panel p-4">
+              <p>{order.email} · {formatMoney(order.totalCents, order.currency)} · {order.checkoutSessionId}</p>
+              <p>{order.items.map(item => item.quantity + " × " + item.name).join(", ")}</p>
+            </article>
+          ))}
+        </section>
+      )}
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">Orders to ship</h2>
