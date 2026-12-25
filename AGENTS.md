@@ -32,8 +32,9 @@ and `X-Floo-Org-Id: $FLOO_ORG`; reference: `https://api.getfloo.com/openapi.json
   `payment_status` is not `unpaid`. Delayed methods arrive as
   `checkout.session.async_payment_succeeded`.
 - The order id travels as the Checkout Session's `client_reference_id`.
-- Stock is checked at checkout but not held, and stops at zero when paid
-  (`greatest(stock - n, 0)`). A database check keeps it at zero or more.
+- Lock products in ID order and recheck active pending holds before creating an order.
+  Only a matching Session with a live hold can consume physical stock. A payment
+  without a live hold goes to `payment_review` and must never ship automatically.
 - `fulfillOrder` moves only `paid` to `fulfilled`.
 - Stripe adds shipping and tax at Checkout; `markPaid` records the method, shipping,
   tax and `amount_total` as `totalCents`. Before payment `totalCents` is the items'

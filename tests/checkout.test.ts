@@ -8,7 +8,7 @@ import { FREE_SHIPPING_FROM_CENTS, SHIPPING_RATES, TAX_BEHAVIOR } from "../lib/s
 
 const order = (totalCents: number): OrderWithItems => ({
   id: "8d2f0c9e-1b3a-4c5d-9e7f-6a5b4c3d2e1f", status: "pending", cartId: "5d1c8f7a-3b2e-4c6d-9a8b-7e6f5d4c3b2a",
-  checkoutSessionId: null, customerId: null, email: null, totalCents, currency: "usd", shipping: null,
+  holdUntil: null, checkoutSessionId: null, customerId: null, email: null, totalCents, currency: "usd", shipping: null,
   shippingMethod: null, shippingCents: null, taxCents: null, createdAt: new Date(), paidAt: null, fulfilledAt: null,
   items: [{ orderId: "8d2f0c9e-1b3a-4c5d-9e7f-6a5b4c3d2e1f", productId: "0b8f3c2e-6a1d-4f5b-9c7e-2d4a6b8c0e1f", name: "Canvas tote", unitCents: totalCents, quantity: 1 }],
 });

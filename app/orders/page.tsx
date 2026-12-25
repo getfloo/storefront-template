@@ -19,7 +19,7 @@ export default async function Orders() {
         <section key={order.id} className="rounded-md border bg-panel p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="font-medium">{order.createdAt.toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" })}</span>
-            <span className="text-sm text-muted">{order.status === "fulfilled" ? "Shipped" : "Paid, preparing to ship"}</span>
+            <span className="text-sm text-muted">{order.status === "fulfilled" ? "Shipped" : order.status === "payment_review" ? "Payment received, checking availability" : "Paid, preparing to ship"}</span>
           </div>
           <ul className="mt-3 text-sm">
             {order.items.map((item) => (
